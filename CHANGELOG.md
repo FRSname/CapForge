@@ -2,7 +2,19 @@
 
 ▶ **[Watch the tutorial — how to use CapForge](https://www.youtube.com/watch?v=7xxLt5FEq1E)**
 
-**Latest release — v3.1.0:** the Progressive Color word style · faster burned-in renders · an MP4 quality choice for quick renders · the timeline no longer goes blank when the waveform fails · first-run setup fixed on macOS with a broken font record. **If you are on 2.6 or older, update.**
+**Latest release — v3.1.1:** Claude's `capforge` MCP server starts again on a fresh install. **If you set CapForge up recently and Claude cannot connect to it, update.** If you are on 2.6 or older, update for everything since.
+
+## CapForge v3.1.1
+
+One fix on top of 3.1. **Update if Claude reports that it cannot connect to the `capforge` MCP server.** Nothing to migrate; projects, presets and fonts carry over.
+
+### Fixes
+
+- **Claude's MCP server starts again on a fresh install** (#86). First-run setup installed the newest `mcp` package with no upper limit. Version 2 of that package removed the module CapForge's MCP server is built on, so on any runtime set up after it came out the server exited at once and Claude showed `capforge` as unable to connect. Transcribing, editing and rendering were not affected. Setup now installs the 1.x line (`mcp>=1.2,<2`). An existing install is repaired by itself: on the first launch after updating, CapForge sees the newer package and puts 1.x back in the background, which needs an internet connection and takes a few seconds. Then reconnect the server in Claude (`/mcp` in Claude Code, or restart Claude Desktop). Nothing else is downloaded again.
+
+### Internal
+
+- `electron/mcp-version.js` holds the one spelling of the pin and the repair, with a `node --test` suite. The repair runs before every backend start and is never waited on, because the backend does not use the package; a failed or offline attempt is logged and retried on the next launch.
 
 ## CapForge v3.1.0
 
