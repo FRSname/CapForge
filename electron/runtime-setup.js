@@ -37,6 +37,7 @@ const os = require('os')
 const platform = require('./platform')
 const { WHISPER_MODELS, formatModelSize, RECOMMENDED_MODEL } = require('./whisper-models')
 const { ensureMatplotlibFontGuard } = require('./matplotlib-fonts')
+const { MCP_REQUIREMENT } = require('./mcp-version')
 
 // Bump this whenever the install recipe changes (python version, package set,
 // platform module logic, etc.) — a mismatch forces a clean reinstall on next
@@ -53,7 +54,8 @@ const BACKEND_PACKAGES = [
   'pydantic>=2.0',
   // MCP control layer: the bundled runtime also launches mcp_server.server,
   // so the agent integration works with zero extra install for the customer.
-  'mcp>=1.2',
+  // Capped below 2: mcp 2 removed `mcp.server.fastmcp` (issue #86, mcp-version.js).
+  MCP_REQUIREMENT,
   'httpx>=0.27',
 ]
 

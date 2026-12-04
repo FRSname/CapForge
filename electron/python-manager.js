@@ -14,6 +14,7 @@ const { getRuntimePaths, isRuntimeReady } = require('./runtime-setup')
 const { getNodeRuntimePaths } = require('./node-runtime')
 const { ensureShapingLib } = require('./text-shaping')
 const { ensureMatplotlibFontGuard } = require('./matplotlib-fonts')
+const { ensureMcpVersion } = require('./mcp-version')
 const platform = require('./platform')
 
 const PROJECT_ROOT = path.join(__dirname, '..')
@@ -357,6 +358,16 @@ class PythonBackend {
           pythonDir: getRuntimePaths().pythonDir,
           fs,
           path,
+        })
+        // A runtime installed while `mcp` was unpinned may have mcp 2, which
+        // the MCP server cannot import (mcp-version.js). Repaired in the
+        // background: the backend does not use mcp, so nothing waits on pip.
+        ensureMcpVersion({
+          pythonDir: getRuntimePaths().pythonDir,
+          pythonExe: getRuntimePaths().pythonExe,
+          fs,
+          path,
+          spawn,
         })
       }
 
