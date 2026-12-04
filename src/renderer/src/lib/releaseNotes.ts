@@ -27,6 +27,17 @@ export const RELEASES_URL = 'https://github.com/FRSname/CapForge/releases'
 /** Newest first. One entry per shipped version, six highlights at most. */
 export const RELEASE_NOTES: readonly ReleaseNotes[] = [
   {
+    version: '3.1.1',
+    headline:
+      "One fix on top of 3.1: Claude's capforge MCP server starts again on installs set up recently.",
+    highlights: [
+      {
+        title: 'Claude can connect again',
+        body: 'On a recently set up install, Claude could not connect to CapForge. This update repairs it in the background on first launch (it needs the internet for a few seconds). Then reconnect the server in Claude.',
+      },
+    ],
+  },
+  {
     version: '3.1.0',
     headline:
       'A new word style, faster burned-in renders, a quality choice for quick renders, and fixes for a blank timeline and a first-run setup failure on macOS.',
