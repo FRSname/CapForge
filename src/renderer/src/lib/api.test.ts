@@ -402,6 +402,47 @@ describe('CapForgeAPI', () => {
       expect(init.method).toBe('PUT')
     })
 
+    test('pushResult names the revision it was built on', async () => {
+      fetchMock.mockResolvedValue(jsonResponse({ status: 'ok', rev: 'ab-4' }))
+      api.setLocalToken('secret-token')
+      const body = { segments: [], language: 'en', duration: 0, audio_path: '' }
+
+      await expect(api.pushResult(body, 'ab-3')).resolves.toEqual({ stale: false, rev: 'ab-4' })
+
+      const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit]
+      expect(url).toBe('http://127.0.0.1:53421/api/result')
+      expect(init.headers).toMatchObject({
+        'If-Match': 'ab-3',
+        'X-CapForge-Local-Token': 'secret-token',
+      })
+    })
+
+    test('pushResult reports a refused write as stale, any other failure as an error', async () => {
+      const body = { segments: [], language: 'en', duration: 0, audio_path: '' }
+      fetchMock.mockResolvedValue(
+        jsonResponse({ detail: 'changed', rev: 'ab-9' }, { ok: false, status: 409 })
+      )
+      await expect(api.pushResult(body, 'ab-3')).resolves.toEqual({ stale: true, rev: 'ab-9' })
+
+      fetchMock.mockResolvedValue(jsonResponse({ detail: 'nope' }, { ok: false, status: 401 }))
+      await expect(api.pushResult(body, 'ab-3')).rejects.toThrow('nope')
+    })
+
+    test('a reconnect re-pushes the transcript through its provider, then the UI state', async () => {
+      const pushResult = vi.fn().mockResolvedValue(undefined)
+      fetchMock.mockResolvedValue(jsonResponse({}))
+      api.registerResync(() => ({ pushResult, uiState: { screen: 'results' } }))
+      try {
+        await api.resyncAfterReconnect()
+      } finally {
+        api.registerResync(null)
+      }
+      expect(pushResult).toHaveBeenCalledTimes(1)
+      expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([
+        'http://127.0.0.1:53421/api/ui-state',
+      ])
+    })
+
     test('realignSegments POSTs segments + language to /api/realign', async () => {
       fetchMock.mockResolvedValue(jsonResponse({ segments: [] }))
 

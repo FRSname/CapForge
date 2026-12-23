@@ -42,6 +42,8 @@ const MAX_REPORTED_ISSUES = 3
 
 /** The record moved under us — someone else (the agent) wrote it first. */
 const HTTP_CONFLICT = 409
+/** The transcript's revision, on every read of it (`backend/main.py`). */
+const RESULT_REV_HEADER = 'X-CapForge-Result-Rev'
 /** The backend's hard validators refused the write. */
 const HTTP_UNPROCESSABLE = 422
 
@@ -268,10 +270,12 @@ export interface RenderApprovalRequest {
  * Live snapshot re-pushed to the backend after the control socket reconnects.
  * A backend crash/restart loses in-memory `current_result` + UI state; this
  * lets the renderer restore them so the agent stays in sync. Both are optional —
- * only what the app currently holds is sent.
+ * only what the app currently holds is sent. The transcript is a call rather than
+ * a body because it must not replace an agent edit made while the socket was down
+ * (`lib/resultSync.ts`).
  */
 export interface ResyncSnapshot {
-  result?: TranscriptionResult
+  pushResult?: () => Promise<void>
   uiState?: unknown
 }
 
@@ -571,8 +575,22 @@ class CapForgeAPI {
   getStatus() {
     return this.get('/api/status')
   }
-  getResult() {
-    return this.get<TranscriptionResult>('/api/result')
+  /** The revision of the transcript last read or replaced, for `lib/resultSync.ts`. */
+  resultRev: string | null = null
+
+  async getResultWithRev(): Promise<{ result: TranscriptionResult; rev: string | null }> {
+    await this.ensureBridge()
+    const res = await fetch(`${this.base}/api/result`)
+    if (!res.ok) throw await this.handleError(res)
+    const result = (await res.json()) as TranscriptionResult
+    // Absent on a backend that predates revisions.
+    const rev = res.headers?.get(RESULT_REV_HEADER) ?? null
+    this.resultRev = rev
+    return { result, rev }
+  }
+
+  async getResult(): Promise<TranscriptionResult> {
+    return (await this.getResultWithRev()).result
   }
   cancelJob() {
     return this.post('/api/cancel', {})
@@ -598,8 +616,32 @@ class CapForgeAPI {
     return this.post<WarmResponse>('/api/warm', { model: model || undefined })
   }
 
-  updateResult(result: TranscriptionResult) {
-    return this.put('/api/result', result)
+  /** Replace the stored transcript whatever it holds (a project restore). */
+  async updateResult(result: TranscriptionResult): Promise<void> {
+    const answer = await this.put<{ rev?: string }>('/api/result', result)
+    this.resultRev = answer.rev ?? null
+  }
+
+  /**
+   * Push the edited transcript, only if the backend still holds `rev`. `stale`
+   * means an agent wrote it first: nothing was stored, fetch that edit.
+   */
+  async pushResult(
+    result: TranscriptionResult,
+    rev: string | null
+  ): Promise<{ stale: boolean; rev: string | null }> {
+    await this.ensureBridge()
+    const headers: Record<string, string> = { 'Content-Type': 'application/json' }
+    if (this.localToken) headers['X-CapForge-Local-Token'] = this.localToken
+    if (rev) headers['If-Match'] = rev
+    const res = await fetch(`${this.base}/api/result`, {
+      method: 'PUT',
+      headers,
+      body: JSON.stringify(result),
+    })
+    if (!res.ok && res.status !== HTTP_CONFLICT) throw await this.handleError(res)
+    const answer = (await res.json()) as { rev?: string }
+    return { stale: !res.ok, rev: answer.rev ?? null }
   }
 
   /** Re-run WhisperX forced alignment on edited segments (audio stays server-side). */
@@ -1004,7 +1046,7 @@ class CapForgeAPI {
     const snapshot = this._resyncProvider?.()
     if (!snapshot) return
     try {
-      if (snapshot.result) await this.updateResult(snapshot.result)
+      if (snapshot.pushResult) await snapshot.pushResult()
       if (snapshot.uiState !== undefined) await this.putUiState(snapshot.uiState)
     } catch {
       /* backend not ready yet — the next reconnect will retry */

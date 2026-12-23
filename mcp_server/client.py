@@ -20,6 +20,9 @@ AGENT_TOKEN_HEADER = "X-CapForge-Agent-Token"
 #: The conditional-write header every record patch carries (§2.3).
 IF_MATCH_HEADER = "If-Match"
 
+#: The transcript's revision, on every read of it (`backend/main.py`).
+RESULT_REV_HEADER = "X-CapForge-Result-Rev"
+
 #: Prefix of the library routes (`backend/library/router.py`).
 LIBRARY_PATH = "/api/library"
 
@@ -51,6 +54,10 @@ class StaleRecord(RuntimeError):
         super().__init__(detail)
         self.detail = detail
         self.current = current
+
+
+class StaleTranscript(RuntimeError):
+    """The transcript changed between the read and the write (HTTP 409)."""
 
 
 def _query(params: dict) -> str:
@@ -157,8 +164,21 @@ class CapForgeClient:
         path = "/api/agent/result" if words else "/api/agent/result?include_words=false"
         return self._request("GET", path)
 
-    def put_result(self, result: dict) -> Any:
-        return self._request("PUT", "/api/agent/result", json=result)
+    def get_result_with_rev(self) -> tuple[dict, Optional[str]]:
+        """The full transcript plus its revision (None from an older backend)."""
+        res = self._send("GET", "/api/agent/result")
+        res.raise_for_status()
+        return res.json(), res.headers.get(RESULT_REV_HEADER)
+
+    def put_result(self, result: dict, rev: Optional[str] = None) -> Any:
+        """Replace the transcript. With `rev`, only if it is still that revision."""
+        status, body = self._request_status(
+            "PUT", "/api/agent/result", json=result,
+            headers={IF_MATCH_HEADER: rev} if rev else None, accept=(409,),
+        )
+        if status == 409:
+            raise StaleTranscript(body.get("detail") or "The transcript changed since it was read.")
+        return body
 
     def transcribe(self, payload: dict) -> Any:
         # Blocks until the job finishes on the server (possibly minutes).

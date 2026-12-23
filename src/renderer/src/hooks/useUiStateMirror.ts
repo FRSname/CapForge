@@ -24,7 +24,7 @@
  */
 
 import { useCallback, useEffect, useRef } from 'react'
-import type { Screen, Segment, TranscriptionResult, Workspace } from '../types/app'
+import type { Screen, Segment, Workspace } from '../types/app'
 import { api } from '../lib/api'
 import { builtinPresetNames } from '../lib/agentCommands'
 import type { CaptionTrack } from '../lib/tracks'
@@ -60,8 +60,8 @@ export interface UiStateMirrorInput extends TrackInputs {
   workspace: Workspace
   /** The Publish panel's active channel tab (null: none). */
   activeChannelId: string | null
-  /** Project metadata — the resync half's `result`, absent off the results screen. */
-  result: TranscriptionResult | null
+  /** Re-push the transcript after a reconnect; undefined with no session open. */
+  pushResult: (() => Promise<void>) | undefined
   activeTrack: CaptionTrack
   displayGroups: Segment[]
   userPresetNames: string[]
@@ -74,7 +74,7 @@ export function useUiStateMirror({
   screen,
   workspace,
   activeChannelId,
-  result,
+  pushResult,
   activeTrack,
   displayGroups,
   userPresetNames,
@@ -160,19 +160,8 @@ export function useUiStateMirror({
   // handler can re-push what the backend lost (mirrors the two effects above).
   useEffect(() => {
     api.registerResync(() => {
-      // No project open (drop/progress screen): re-push UI state only. The
-      // `result` half is genuinely absent, not lost, so it must stay undefined.
-      const liveResult = screen === 'results' ? result : null
       return {
-        result: liveResult
-          ? {
-              segments: sourceTrack.segments,
-              language: liveResult.language,
-              duration: liveResult.duration,
-              audio_path: liveResult.audioPath,
-              alignment_degraded: Boolean(liveResult.alignmentDegraded),
-            }
-          : undefined,
+        pushResult,
         uiState: buildUiStateBody({
           screen,
           workspace,
@@ -194,7 +183,7 @@ export function useUiStateMirror({
     screen,
     workspace,
     activeChannelId,
-    result,
+    pushResult,
     activeTrack,
     displayGroups,
     userPresetNames,
