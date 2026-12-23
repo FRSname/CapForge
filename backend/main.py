@@ -1171,6 +1171,10 @@ async def export_result(request: ExportRequest):
     and timings, written next to the source as ``<stem>.<lang><ext>``. The track
     is carried in the request rather than read from the mirror because export is
     a UI action on state the renderer owns; the backend keeps no track state.
+
+    ``segments`` is the same idea for the source track: edits live in the
+    renderer, so ``current_result`` alone would export the unedited transcript
+    (#23). The stored result is read, never replaced, by an export.
     """
     if current_result is None:
         raise HTTPException(status_code=404, detail="No transcription result to export")
@@ -1186,6 +1190,8 @@ async def export_result(request: ExportRequest):
             duration=current_result.duration,
         )
         name_suffix = f".{request.track.lang}"
+    elif request.segments is not None:
+        result = current_result.model_copy(update={"segments": request.segments})
 
     output_dir = request.output_dir
     files = _do_export(

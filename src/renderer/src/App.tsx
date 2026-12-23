@@ -9,6 +9,7 @@ import {
 } from './lib/projectRestore'
 import type { ProjectRestorePlan } from './lib/projectRestore'
 import { api } from './lib/api'
+import { exportSourceFor } from './lib/exportParams'
 import { SOURCE_TRACK_ID } from './lib/tracks'
 import type { TrackEditorState } from './lib/tracks'
 import { IDLE_AGENT_ECHO, nameSuffixFor, renderEditedFlag } from './lib/uiStateMirror'
@@ -556,9 +557,7 @@ export function App() {
               groups: displayGroups,
               groupsEdited: renderEditedFlag(activeTrack),
               nameSuffix: nameSuffixFor(activeTrack),
-              exportTrack: activeTrack.isSource
-                ? null
-                : { id: activeTrack.id, lang: activeTrack.lang, segments: displayGroups },
+              exportSource: exportSourceFor(activeTrack),
               audioPath: result?.audioPath ?? filePath ?? '',
               sourceVideoInfo,
               userPresets,

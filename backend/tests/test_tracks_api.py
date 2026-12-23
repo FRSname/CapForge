@@ -588,6 +588,73 @@ def test_export_rejects_a_bad_track_lang(client, source_audio, lang):
     assert res.status_code == 422, lang
 
 
+# ── 4b. Export of the live source transcript (#23) ────────────────────────────
+
+
+def _edited_segments():
+    """The seeded transcript after a word drag and a text fix, in the shape the
+    renderer sends it: session-only keys included."""
+    return [
+        {
+            "id": "s1",
+            "start": 0.0,
+            "end": 1.0,
+            "text": "Howdy world",
+            "words": [
+                {"word": "Howdy", "start": 0.2, "end": 0.6, "wid": "w1"},
+                {"word": "world", "start": 0.6, "end": 1.0, "wid": "w2"},
+            ],
+        }
+    ]
+
+
+def _export(client, source_audio, **body):
+    return client.post(
+        "/api/export",
+        json={"output_dir": str(source_audio.parent), **body},
+        headers=_local(),
+    )
+
+
+@pytest.mark.parametrize("fmt", ["srt_word", "srt_standard", "vtt", "ass", "hyperframes", "json"])
+def test_export_writes_the_segments_it_was_sent(client, source_audio, fmt):
+    res = _export(client, source_audio, formats=[fmt], segments=_edited_segments())
+
+    assert res.status_code == 200
+    written = Path(res.json()["files"][0])
+    assert written.stem.split("_")[0] == "clip", "the source keeps its plain name"
+    text = written.read_text(encoding="utf-8")
+    assert "Howdy" in text
+    assert "Hello" not in text
+
+
+def test_export_uses_the_sent_word_timing(client, source_audio):
+    res = _export(client, source_audio, formats=["srt_word"], segments=_edited_segments())
+    text = Path(res.json()["files"][0]).read_text(encoding="utf-8")
+    assert "00:00:00,200 --> 00:00:00,600\nHowdy" in text
+
+
+def test_export_with_every_segment_deleted_is_empty(client, source_audio):
+    """``[]`` means "the user deleted everything", not "nothing was sent"."""
+    res = _export(client, source_audio, formats=["srt_standard"], segments=[])
+    assert res.status_code == 200
+    assert "Hello" not in Path(res.json()["files"][0]).read_text(encoding="utf-8")
+
+
+def test_export_does_not_replace_the_stored_result(client, main_module, source_audio):
+    before = main_module.current_result
+    _export(client, source_audio, formats=["srt_word"], segments=_edited_segments())
+    assert main_module.current_result is before
+
+
+def test_export_rejects_a_track_together_with_segments(client, source_audio):
+    res = _export(
+        client, source_audio,
+        formats=["srt_word"], segments=_edited_segments(), track=_track_body(),
+    )
+    assert res.status_code == 422
+
+
 # ── 5. Layout scan ────────────────────────────────────────────────────────────
 
 _LONG_WORD = "translation"
