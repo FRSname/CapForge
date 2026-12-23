@@ -17,8 +17,7 @@
 import { useState } from 'react'
 import { api } from '../../lib/api'
 import type { Platform } from '../../lib/channelTypes'
-import { buildExportParams } from '../../lib/exportParams'
-import type { ExportTrack } from '../../lib/exportParams'
+import { buildExportParams, exportSourceFor } from '../../lib/exportParams'
 import { getChannelPackage } from '../../lib/postsApi'
 import {
   channelCopiedWhat,
@@ -27,7 +26,6 @@ import {
   channelPackageCopiedToast,
 } from '../../lib/publishPlatforms'
 import type { PackageLanguage } from '../../lib/publishLocalized'
-import { displayGroupsFor } from '../../lib/tracks'
 import type { CaptionTrack } from '../../lib/tracks'
 import { plainTranscript } from '../../lib/youtubeRules'
 import type { Segment } from '../../types/app'
@@ -61,7 +59,7 @@ interface PublishFooterProps {
   languages?: readonly PackageLanguage[]
   /** The source transcript, for the plain-transcript copy. */
   segments: readonly Segment[]
-  /** Every caption track; the source exports with no `track` field at all. */
+  /** Every caption track; each exports its live, edited content. */
   tracks: readonly CaptionTrack[]
   /** Where subtitle files land; empty means "same as source". */
   outputDir: string
@@ -90,11 +88,6 @@ function PackageLanguageSelect({ languages, value, onChange }: PackageLanguageSe
       ))}
     </select>
   )
-}
-
-function exportTrackFor(track: CaptionTrack): ExportTrack | null {
-  if (track.isSource) return null
-  return { id: track.id, lang: track.lang, segments: displayGroupsFor(track) }
 }
 
 export function PublishFooter({
@@ -134,7 +127,7 @@ export function PublishFooter({
 
   function exportSubtitles(track: CaptionTrack, format: string, label: string) {
     api
-      .exportResult(buildExportParams([format], outputDir, exportTrackFor(track)))
+      .exportResult(buildExportParams([format], outputDir, exportSourceFor(track)))
       .then(() => toast(`Exported ${label}`, 'success'))
       .catch((err) => toast(err.message || 'Export failed', 'error'))
   }

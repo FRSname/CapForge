@@ -17,19 +17,15 @@ import { dirname } from '../../lib/render'
 import type { RenderController } from '../../hooks/useRender'
 import { useToast } from '../../hooks/useToast'
 import { buildExportParams } from '../../lib/exportParams'
-import type { ExportTrack } from '../../lib/exportParams'
-
-// The request body + the translated-track shape moved to `lib/exportParams.ts`
-// when the Publish footer grew its own SRT/VTT buttons — re-exported here so
-// every existing import site (StudioPanel, App) keeps working.
-export type { ExportTrack }
+import type { ExportSource } from '../../lib/exportParams'
 
 interface ExportPanelProps {
   audioPath: string
   render: RenderController
   outputDir: string
   onOutputDir: (dir: string) => void
-  track?: ExportTrack | null
+  /** The active track's live content; null (no session) disables the exports. */
+  source: ExportSource | null
 }
 
 export function ExportPanel({
@@ -37,13 +33,23 @@ export function ExportPanel({
   render,
   outputDir,
   onOutputDir,
-  track = null,
+  source,
 }: ExportPanelProps) {
   const { busy } = render
   const { toast } = useToast()
 
   // Empty outputDir means "Same as source" — derive the source file's folder.
   const effectiveOutputDir = outputDir || dirname(audioPath)
+
+  const exportDisabled = busy || !source
+
+  function exportSubtitles(format: string, label: string) {
+    if (!source) return
+    api
+      .exportResult(buildExportParams([format], effectiveOutputDir, source))
+      .then(() => toast(`Exported ${label}`, 'success'))
+      .catch((e) => toast(e.message || 'Export failed', 'error'))
+  }
 
   return (
     <StudioCard title="Export" defaultOpen>
@@ -88,13 +94,8 @@ export function ExportPanel({
         <Button
           variant="ghost"
           className="flex-1 text-xs-plus py-1 justify-center"
-          onClick={() =>
-            api
-              .exportResult(buildExportParams(['srt_word'], effectiveOutputDir, track))
-              .then(() => toast('Exported SRT (word-aligned)', 'success'))
-              .catch((e) => toast(e.message || 'Export failed', 'error'))
-          }
-          disabled={busy}
+          onClick={() => exportSubtitles('srt_word', 'SRT (word-aligned)')}
+          disabled={exportDisabled}
           title="Word-aligned SRT (per-word timing)"
         >
           .SRT (Word)
@@ -102,13 +103,8 @@ export function ExportPanel({
         <Button
           variant="ghost"
           className="flex-1 text-xs-plus py-1 justify-center"
-          onClick={() =>
-            api
-              .exportResult(buildExportParams(['srt_standard'], effectiveOutputDir, track))
-              .then(() => toast('Exported SRT', 'success'))
-              .catch((e) => toast(e.message || 'Export failed', 'error'))
-          }
-          disabled={busy}
+          onClick={() => exportSubtitles('srt_standard', 'SRT')}
+          disabled={exportDisabled}
           title="Classic SRT (sentence timing)"
         >
           .SRT
@@ -116,26 +112,16 @@ export function ExportPanel({
         <Button
           variant="ghost"
           className="flex-1 text-xs-plus py-1 justify-center"
-          onClick={() =>
-            api
-              .exportResult(buildExportParams(['vtt'], effectiveOutputDir, track))
-              .then(() => toast('Exported VTT', 'success'))
-              .catch((e) => toast(e.message || 'Export failed', 'error'))
-          }
-          disabled={busy}
+          onClick={() => exportSubtitles('vtt', 'VTT')}
+          disabled={exportDisabled}
         >
           .VTT
         </Button>
         <Button
           variant="ghost"
           className="flex-1 text-xs-plus py-1 justify-center"
-          onClick={() =>
-            api
-              .exportResult(buildExportParams(['ass'], effectiveOutputDir, track))
-              .then(() => toast('Exported ASS (karaoke)', 'success'))
-              .catch((e) => toast(e.message || 'Export failed', 'error'))
-          }
-          disabled={busy}
+          onClick={() => exportSubtitles('ass', 'ASS (karaoke)')}
+          disabled={exportDisabled}
           title="ASS (karaoke) — per-word highlight timing for Premiere/Resolve/ffmpeg"
         >
           .ASS
@@ -143,13 +129,8 @@ export function ExportPanel({
         <Button
           variant="ghost"
           className="flex-1 text-xs-plus py-1 justify-center"
-          onClick={() =>
-            api
-              .exportResult(buildExportParams(['hyperframes'], effectiveOutputDir, track))
-              .then(() => toast('Exported HyperFrames transcript', 'success'))
-              .catch((e) => toast(e.message || 'Export failed', 'error'))
-          }
-          disabled={busy}
+          onClick={() => exportSubtitles('hyperframes', 'HyperFrames transcript')}
+          disabled={exportDisabled}
           title="HyperFrames transcript ([{text,start,end}] word array) for npx hyperframes"
         >
           HyperFrames

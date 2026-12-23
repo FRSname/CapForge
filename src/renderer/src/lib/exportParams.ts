@@ -7,12 +7,12 @@
  */
 
 import type { Segment } from '../types/app'
+import { displayGroupsFor } from './tracks'
+import type { CaptionTrack } from './tracks'
 
 /**
- * The active caption track when it is a *translated* one — sent alongside an
- * export so the exporter writes that track's lines instead of the source
- * transcript, and names the file after its language. Null on the source track,
- * where the request body is exactly what it always was.
+ * A *translated* caption track, sent with an export so the exporter writes that
+ * track's lines and names the file after its language.
  */
 export interface ExportTrack {
   id: string
@@ -22,17 +22,26 @@ export interface ExportTrack {
 }
 
 /**
- * Backend rejects empty output_dir; only include the field when set.
- *
- * `track` rides along only for a translated caption track. Today's backend has
- * no field for it and Pydantic's default `extra='ignore'` drops it, so a source
- * export sends byte-identical params to what it always did.
+ * What an export writes. Always sent: the backend's stored transcript does not
+ * follow edits made here, so a request without it would export the unedited
+ * text and timing (#23).
  */
+export type ExportSource = { segments: Segment[] } | { track: ExportTrack }
+
+/**
+ * The live content of a caption track. The source track exports its segments,
+ * not its groups: the exporters split segments into readable cues themselves.
+ */
+export function exportSourceFor(track: CaptionTrack): ExportSource {
+  if (track.isSource) return { segments: track.segments }
+  return { track: { id: track.id, lang: track.lang, segments: displayGroupsFor(track) } }
+}
+
+/** Backend rejects empty output_dir; only include the field when set. */
 export function buildExportParams(
   formats: string[],
   outputDir: string,
-  track: ExportTrack | null
+  source: ExportSource
 ): Record<string, unknown> {
-  const base = outputDir ? { formats, output_dir: outputDir } : { formats }
-  return track ? { ...base, track } : base
+  return { formats, ...(outputDir ? { output_dir: outputDir } : {}), ...source }
 }

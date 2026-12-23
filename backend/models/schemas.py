@@ -3,7 +3,7 @@ from __future__ import annotations
 from enum import Enum
 from typing import Literal, Optional
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 
 # --- Enums ---
@@ -167,6 +167,20 @@ class ExportRequest(BaseModel):
     formats: list[ExportFormat]
     output_dir: str = "output"
     track: Optional[ExportTrack] = Field(None, description="Export this caption track instead of the current transcription result")
+    segments: Optional[list[Segment]] = Field(
+        None,
+        description=(
+            "The live, edited source transcript. The renderer owns edits and does not "
+            "push them to the stored result, so it sends them here. None = export the "
+            "stored result (agent calls); [] = the user deleted every segment."
+        ),
+    )
+
+    @model_validator(mode="after")
+    def _one_source(self) -> "ExportRequest":
+        if self.track is not None and self.segments is not None:
+            raise ValueError("Send either 'track' or 'segments', not both")
+        return self
 
 
 # --- Video Render ---

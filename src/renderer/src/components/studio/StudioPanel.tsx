@@ -5,7 +5,8 @@
 
 import { useMemo, useState } from 'react'
 import type { ReactNode } from 'react'
-import { ExportPanel, type ExportTrack } from './ExportPanel'
+import { ExportPanel } from './ExportPanel'
+import type { ExportSource } from '../../lib/exportParams'
 import { ExportFooter } from './ExportFooter'
 import { CustomRenderPanel } from './CustomRenderPanel'
 import { HyperFramesPanel } from './HyperFramesPanel'
@@ -259,10 +260,9 @@ export interface StudioPanelProps {
   /** Output filename suffix for the active caption track (`".pl"`). Empty on the
    *  source track, which is every single-track project. */
   nameSuffix?: string
-  /** The active caption track, when it is a translated one — its captions ride
-   *  along on a subtitle-file export so the exporter writes *these* lines, not
-   *  the source transcript. Null on the source track. */
-  exportTrack?: ExportTrack | null
+  /** What a subtitle-file export writes: the active track's live, edited
+   *  content (`exportSourceFor`). Null when no session is open. */
+  exportSource?: ExportSource | null
   /** Source media path — used for "Same as source" output dir + quick-render metadata. */
   audioPath?: string
   /** Export destination. Owned by the session (`hooks/useLibrarySession.ts`), not
@@ -316,7 +316,7 @@ export function StudioPanel({
   groups = [],
   groupsEdited = false,
   nameSuffix = '',
-  exportTrack = null,
+  exportSource = null,
   audioPath = '',
   outputDir = '',
   onOutputDirChange,
@@ -468,7 +468,7 @@ export function StudioPanel({
               render={render}
               outputDir={outputDir}
               onOutputDir={setOutputDir}
-              track={exportTrack}
+              source={exportSource}
             />
 
             {/* ── Custom Render ─────────────────────────────────── */}
