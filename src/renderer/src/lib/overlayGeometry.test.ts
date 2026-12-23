@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { describe, expect, test } from 'vitest'
 import {
   quadEaseOut,
@@ -153,13 +155,43 @@ describe('computeRowLineGap', () => {
 
 // ── splitIntoRows ────────────────────────────────────────────────
 
+interface RowSplitCase {
+  name: string
+  widths: number[]
+  wordsPerGroup: number
+  lines: number
+  maxWidth: number
+  /** Words per drawn row. */
+  rows: number[]
+}
+
+/** Shared with `backend/tests/test_row_split.py` (Pillow + the HTML runtime). */
+const ROW_SPLIT = JSON.parse(
+  readFileSync(join(process.cwd(), 'backend/tests/fixtures/row_split_cases.json'), 'utf8')
+) as { spaceWidth: number; cases: RowSplitCase[] }
+
+describe('splitIntoRows — shared fixture', () => {
+  test.each(ROW_SPLIT.cases)('$name', (c) => {
+    const words = c.widths.map((width) => ({ width }))
+
+    const rows = splitIntoRows(words, c.lines, c.maxWidth, ROW_SPLIT.spaceWidth, c.wordsPerGroup)
+
+    expect(rows.map((r) => r.length)).toEqual(c.rows)
+    expect(rows.flat()).toEqual(words)
+  })
+
+  test('a word-less group still has no rows when lines > 1', () => {
+    expect(splitIntoRows([], 2, 900, 10, 7)).toEqual([])
+  })
+})
+
 describe('splitIntoRows', () => {
   const w = (width: number) => ({ width })
 
   test('keeps all words on one row when total width fits maxW', () => {
     const words = [w(10), w(10), w(10)]
 
-    const rows = splitIntoRows(words, 1, 100, 5)
+    const rows = splitIntoRows(words, 1, 100, 5, 4)
 
     expect(rows).toEqual([words])
   })
@@ -167,7 +199,7 @@ describe('splitIntoRows', () => {
   test('wraps into multiple rows when total width exceeds maxW', () => {
     const words = [w(30), w(30), w(30)]
 
-    const rows = splitIntoRows(words, 1, 50, 5)
+    const rows = splitIntoRows(words, 1, 50, 5, 4)
 
     expect(rows.length).toBeGreaterThan(1)
     expect(rows.flat()).toEqual(words)
@@ -176,7 +208,7 @@ describe('splitIntoRows', () => {
   test('never wraps a single word even if it alone exceeds maxW', () => {
     const words = [w(1000)]
 
-    const rows = splitIntoRows(words, 1, 50, 5)
+    const rows = splitIntoRows(words, 1, 50, 5, 4)
 
     expect(rows).toEqual([words])
   })
@@ -184,7 +216,7 @@ describe('splitIntoRows', () => {
   test('splits into a fixed number of lines when numLines > 1', () => {
     const words = [w(1), w(1), w(1), w(1)]
 
-    const rows = splitIntoRows(words, 2, 1000, 5)
+    const rows = splitIntoRows(words, 2, 1000, 5, 4)
 
     expect(rows.length).toBe(2)
     expect(rows[0].length).toBe(2)
@@ -194,7 +226,7 @@ describe('splitIntoRows', () => {
   test('drops empty trailing rows when numLines exceeds the word count', () => {
     const words = [w(1)]
 
-    const rows = splitIntoRows(words, 3, 1000, 5)
+    const rows = splitIntoRows(words, 3, 1000, 5, 4)
 
     expect(rows).toEqual([words])
   })

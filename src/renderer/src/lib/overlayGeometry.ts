@@ -98,18 +98,22 @@ export function computeRowLineGap(textH: number, lineHeight: number): number {
   return textH * (lineHeight - 1)
 }
 
-/** Greedy word-wrap (numLines<=1) or fixed N-line split (numLines>1) — mirrors
- *  the backend/HTML runtime's row-splitting so wrap points match exactly. */
+/** Greedy word-wrap (numLines<=1) or fixed N-line split (numLines>1), where a
+ *  group no longer than one row of a full `wordsPerGroup` caption stays whole when
+ *  it fits (issue #71). Mirrors the backend/HTML runtime's row-splitting so wrap
+ *  points match exactly; pinned by `backend/tests/fixtures/row_split_cases.json`. */
 export function splitIntoRows<T extends { width: number }>(
   words: T[],
   numLines: number,
   maxW: number,
-  spaceW: number
+  spaceW: number,
+  wordsPerGroup: number
 ): T[][] {
   const rows: T[][] = []
+  const totalW = words.reduce((s, m, i) => s + m.width + (i > 0 ? spaceW : 0), 0)
+  const fullCaptionRow = Math.ceil(wordsPerGroup / Math.max(1, numLines))
   if (numLines <= 1) {
     // Greedy word-wrap: if total width exceeds maxWidth, break into rows
-    const totalW = words.reduce((s, m, i) => s + m.width + (i > 0 ? spaceW : 0), 0)
     if (totalW > maxW && words.length > 1) {
       let row: T[] = []
       let rowW = 0
@@ -128,6 +132,8 @@ export function splitIntoRows<T extends { width: number }>(
     } else {
       rows.push(words)
     }
+  } else if (words.length > 0 && words.length <= fullCaptionRow && totalW <= maxW) {
+    rows.push(words)
   } else {
     const perRow = Math.ceil(words.length / numLines)
     for (let r = 0; r < numLines; r++) {

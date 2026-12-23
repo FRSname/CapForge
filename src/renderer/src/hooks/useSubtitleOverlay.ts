@@ -177,7 +177,7 @@ export function useSubtitleOverlay({
         outlineWidth: sStroke,
         posX,
         posY,
-        wordsPerGroup: _wpg,
+        wordsPerGroup,
         lines: numLines,
         bgRadius: sr,
         bgWidthExtra,
@@ -325,7 +325,7 @@ export function useSubtitleOverlay({
       // however wide, so `lines` is ignored (mirrors video_render's `is_rsvp`
       // branch, which sets `rows = [all_metrics]`).
       const maxW = ((settings.maxWidth ?? 90) / 100) * resW
-      const rows = isRsvp ? [wm] : splitIntoRows(wm, numLines, maxW, effectiveSpaceW)
+      const rows = isRsvp ? [wm] : splitIntoRows(wm, numLines, maxW, effectiveSpaceW, wordsPerGroup)
 
       const rowWidths = computeRowWidths(rows, effectiveSpaceW)
 
@@ -417,13 +417,12 @@ export function useSubtitleOverlay({
       // font override included), so its focus glyph still lands on the pivot.
       const rsvpStaticInput = {
         words: wm,
-        measurePrefix: (index: number, text: string) =>
-          measureWordWidth(text, wm[index].overrides),
+        measurePrefix: (index: number, text: string) => measureWordWidth(text, wm[index].overrides),
         spaceW: effectiveSpaceW,
         tracking: trk,
       }
       const rsvpStatic = rsvpBand
-        ? ((cacheHit && cached.rsvpStatic) || computeRsvpStatic(rsvpStaticInput))
+        ? (cacheHit && cached.rsvpStatic) || computeRsvpStatic(rsvpStaticInput)
         : null
 
       // One cache entry per (group, settings, resolution, font metrics); see

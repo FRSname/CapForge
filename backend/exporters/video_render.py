@@ -1070,11 +1070,19 @@ def measure_group_words(config: VideoRenderConfig, font: ImageFont.FreeTypeFont,
 
 
 def wrap_rows(all_metrics: list[dict], *, effective_space_w: float, max_w_px: float,
-              num_lines: int, is_rsvp: bool) -> list[list[dict]]:
-    """Split one group's word metrics into the rows that get drawn. Moved out of
-    ``_render_frame`` unchanged; see :func:`measure_group_words`.
+              num_lines: int, words_per_group: int, is_rsvp: bool) -> list[list[dict]]:
+    """Split one group's word metrics into the rows that get drawn.
+
+    ``num_lines <= 1`` wraps greedily. Above that the words are sliced evenly,
+    except that a group no longer than one row of a full ``words_per_group``
+    caption stays whole when it fits ``max_w_px`` (issue #71).
+
+    Twins: ``splitIntoRows`` (overlayGeometry.ts) and the "Rows" block of
+    hyperframes_caption_html.py, pinned by ``fixtures/row_split_cases.json``.
     """
     rows: list[list[dict]] = []
+    total_w = sum(m["width"] for m in all_metrics) + effective_space_w * max(0, len(all_metrics) - 1)
+    full_caption_row = -(-words_per_group // max(1, num_lines))  # ceil div
     if is_rsvp:
         # RSVP is a LAYOUT mode: one unwrapped row, however wide, so `lines` is
         # ignored and the pivot column — not `text_align_h` — decides where a word
@@ -1085,7 +1093,6 @@ def wrap_rows(all_metrics: list[dict], *, effective_space_w: float, max_w_px: fl
         rows = [all_metrics]
     elif num_lines <= 1:
         # Greedy word-wrap: if total width exceeds max_width, break into rows
-        total_w = sum(m["width"] for m in all_metrics) + effective_space_w * max(0, len(all_metrics) - 1)
         if total_w > max_w_px and len(all_metrics) > 1:
             row: list[dict] = []
             row_w = 0.0
@@ -1102,6 +1109,8 @@ def wrap_rows(all_metrics: list[dict], *, effective_space_w: float, max_w_px: fl
                 rows.append(row)
         else:
             rows = [all_metrics]
+    elif 0 < len(all_metrics) <= full_caption_row and total_w <= max_w_px:
+        rows = [all_metrics]
     else:
         per_row = max(1, -(-len(all_metrics) // num_lines))  # ceil div
         for r in range(num_lines):
@@ -1210,6 +1219,7 @@ def _render_frame(
         effective_space_w=effective_space_w,
         max_w_px=max_w_px,
         num_lines=num_lines,
+        words_per_group=config.words_per_group,
         is_rsvp=is_rsvp,
     )
 

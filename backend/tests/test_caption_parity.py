@@ -189,6 +189,8 @@ def test_word_transition_parity(mode, source_video):
                            shadow_color="#000000", shadow_opacity=0.9, shadow_blur=10,
                            shadow_offset_x=4, shadow_offset_y=4)),
     ("multiline", True, dict(word_transition="highlight", words_per_group=6, lines=2)),
+    # Three words of a six-word caption that fit the width: one row, not 2 + 1.
+    ("multiline_short", False, dict(word_transition="highlight", words_per_group=6, lines=2)),
 ])
 def test_feature_parity(name, result_six, over, source_video):
     pillow_png, hf_png = _render_both(_result(result_six), _config(**over), source_video)

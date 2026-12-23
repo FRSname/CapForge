@@ -76,6 +76,7 @@ def scan_layout(
             effective_space_w=effective_space_w,
             max_w_px=max_w_px,
             num_lines=num_lines,
+            words_per_group=config.words_per_group,
             is_rsvp=False,
         )
         row_widths = [

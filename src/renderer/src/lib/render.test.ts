@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest'
 import { buildRenderBody, dirname } from './render'
-import { STUDIO_DEFAULTS } from '../components/studio/StudioPanel'
+import { STUDIO_DEFAULTS, type StudioSettings } from '../components/studio/StudioPanel'
 import type { Segment } from '../types/app'
 
 /**
@@ -236,6 +236,15 @@ describe('buildRenderBody — custom groups', () => {
       word: 'hello',
       overrides: { text_color: '#FF0000' },
     })
+  })
+
+  test('words_per_group still ships with edited groups — row splitting reads it', () => {
+    const settings: StudioSettings = { ...STUDIO_DEFAULTS, wordsPerGroup: 7, lines: 2 }
+
+    const body = buildRenderBody(settings, groups, true)
+
+    expect(body.custom_groups).toBeDefined()
+    expect(body.config).toMatchObject({ words_per_group: 7, lines: 2 })
   })
 
   test('strips the renderer-only word id from the payload', () => {

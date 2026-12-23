@@ -49,6 +49,9 @@ EXPECTED_IN_CAP_CFG: dict[str, str] = {
     "line_height": "lineHeight",
     "tracking": "tracking",
     "lines": "lines",
+    # Grouping itself is upstream; the runtime needs the dial to tell a short
+    # caption from a full one when it splits rows (issue #71).
+    "words_per_group": "wordsPerGroup",
     "max_width": "maxWidth",
     "position_x": "posX",
     "position_y": "posY",
@@ -93,7 +96,7 @@ EXPECTED_IN_CAP_CFG: dict[str, str] = {
     "scale_factor": "scaleFactor",
     # RSVP reading mode — a LAYOUT axis, so every dial reaches the HTML caption
     # layer (the runtime lays the line out and slides it; none of these are
-    # consumed upstream the way words_per_group / gap_close_threshold are).
+    # consumed upstream the way gap_close_threshold / last_group_hold are).
     "reading_mode": "readingMode",
     "rsvp_pivot_x": "rsvpPivotX",
     "rsvp_focus_color": "rsvpFocusColor",
@@ -121,12 +124,8 @@ INTENTIONALLY_ABSENT: dict[str, str] = {
         "glyph only. Identical at the default (0); a non-zero value is a known, "
         "documented HTML-layer limitation — not a silent config-key drop."
     ),
-    "words_per_group": (
-        "Grouping is applied UPSTREAM (segments → N-word display groups) before "
-        "markup; it shapes CAP_GROUPS / the DOM spans, not the CAP_CFG style."
-    ),
     "gap_close_threshold": (
-        "Same reason as words_per_group: consumed UPSTREAM by "
+        "Consumed UPSTREAM by "
         "video_render._build_groups, which bakes the closed gap into each group's "
         "`end` before markup. The runtime reads the resulting CAP_GROUPS timings, "
         "never the dial."
@@ -241,6 +240,7 @@ _SENTINELS: dict[str, object] = {
     "line_height": 1.77,
     "tracking": 3.5,
     "lines": 4,
+    "words_per_group": 12,
     "max_width": 0.61,
     "position_x": 0.31,
     "position_y": 0.41,
