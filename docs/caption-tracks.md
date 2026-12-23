@@ -40,6 +40,8 @@ Three consequences, stated plainly:
   the stored **source** track (through the mounted `ResultsScreen` when the source is
   active, through `syncSegmentsIntoTrack` on the store otherwise). Landing it in
   whichever editor happens to be mounted would overwrite a translation with English.
+  The other direction, user edits reaching the agent, is `lib/resultSync.ts`: it
+  pushes the source track's segments, also whichever tab is active.
 
 ## Data model
 

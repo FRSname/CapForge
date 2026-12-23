@@ -3,7 +3,8 @@
  *
  * Owns the single control channel for the whole session and routes agent-driven
  * events:
- *   - result_updated  → re-fetch transcript and apply (soft-locked while editing)
+ *   - result_updated  → lib/resultSync.ts, which re-fetches the transcript and
+ *                       applies it, or holds it while the user has edits of their own
  *   - agent_command   → set_settings / apply_preset (style), set_word_overrides
  *                       (keyword emphasis), load_video (import + transcribe),
  *                       create_track / set_track_text / reflow_track (caption
@@ -21,8 +22,9 @@
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { api, normalizeResult, type AgentCommand, type RenderApprovalRequest } from '../lib/api'
+import { api, type AgentCommand, type RenderApprovalRequest } from '../lib/api'
 import type { TranscriptionResult } from '../types/app'
+import type { ResultSync } from '../lib/resultSync'
 import type { StudioSettings } from './studio/StudioPanel'
 import type { WordOverrideEdit } from '../lib/project'
 import type { UserPreset } from '../hooks/useUserPresets'
@@ -34,6 +36,8 @@ import { useToast } from '../hooks/useToast'
 interface AgentLiveSyncProps {
   /** True while the results screen is up — gates transcript/style handlers. */
   resultsActive: boolean
+  /** Fetches, holds and applies agent transcript edits (`lib/resultSync.ts`). */
+  resultSync: ResultSync
   /** The settings a style command applies to: those of the track named by its
    *  `track_id`, or of the active tab when it is omitted. Null when the id names
    *  no track — the command is then refused rather than applied to the wrong one. */
@@ -72,6 +76,7 @@ function isEditableTarget(el: EventTarget | null): boolean {
 
 export function AgentLiveSync({
   resultsActive,
+  resultSync,
   settingsForTrack,
   userPresets,
   applyResult,
@@ -84,13 +89,15 @@ export function AgentLiveSync({
 }: AgentLiveSyncProps) {
   const { toast } = useToast()
   const editingRef = useRef(false)
-  const [pending, setPending] = useState<TranscriptionResult | null>(null)
+  // An agent edit is waiting for the user to pick a side.
+  const [held, setHeld] = useState(false)
   // An agent-triggered final render awaiting the user's approve/cancel.
   const [renderReq, setRenderReq] = useState<RenderApprovalRequest | null>(null)
 
   // Hold everything the control handlers need in refs so the connection effect
   // can have an empty dep list and never reconnect mid-session.
   const resultsActiveRef = useRef(resultsActive)
+  const resultSyncRef = useRef(resultSync)
   const settingsForTrackRef = useRef(settingsForTrack)
   const userPresetsRef = useRef(userPresets)
   const applyResultRef = useRef(applyResult)
@@ -102,6 +109,7 @@ export function AgentLiveSync({
   const onAgentCommandEchoRef = useRef(onAgentCommandEcho)
   const toastRef = useRef(toast)
   resultsActiveRef.current = resultsActive
+  resultSyncRef.current = resultSync
   settingsForTrackRef.current = settingsForTrack
   userPresetsRef.current = userPresets
   applyResultRef.current = applyResult
@@ -131,28 +139,30 @@ export function AgentLiveSync({
     }
   }, [resultsActive])
 
+  // Where the transcript sync asks about, and delivers, an agent's edit.
+  useEffect(() => {
+    const unbind = resultSync.bind({
+      isEditing: () => editingRef.current,
+      apply: (result) => {
+        applyResultRef.current(result)
+        toastRef.current('Agent updated the transcript.', 'info')
+      },
+      onHeldChange: setHeld,
+      onForeign: () =>
+        toastRef.current(
+          'The agent is working on another file’s transcript, so it was not applied to this one.',
+          'info'
+        ),
+    })
+    return () => {
+      unbind()
+      setHeld(false)
+    }
+  }, [resultSync])
+
   // Control channel — one socket for the whole session, every screen.
   useEffect(() => {
     let cancelled = false
-
-    const handleResultUpdated = async () => {
-      // Only meaningful with a project open — off the results screen there is
-      // no editor to apply the transcript to.
-      if (!resultsActiveRef.current) return
-      try {
-        const result = normalizeResult(await api.getResult())
-        if (cancelled) return
-        if (editingRef.current) {
-          setPending(result)
-          toastRef.current('Agent updated the transcript while you were editing.', 'info')
-        } else {
-          applyResultRef.current(result)
-          toastRef.current('Agent updated the transcript.', 'info')
-        }
-      } catch {
-        /* best-effort */
-      }
-    }
 
     /**
      * The polled commands — `create_track` / `set_track_text` / `reflow_track`
@@ -255,7 +265,7 @@ export function AgentLiveSync({
       }
       if (!cancelled) {
         api.connectControl({
-          onResultUpdated: () => void handleResultUpdated(),
+          onResultUpdated: () => void resultSyncRef.current.agentUpdated(),
           onCommand: handleCommand,
           onRenderApprovalRequest: (req) => setRenderReq(req),
           // Resolved elsewhere (timeout / another window) — drop the prompt.
@@ -267,18 +277,10 @@ export function AgentLiveSync({
     return () => {
       cancelled = true
       api.disconnectControl()
-      setPending(null)
       setRenderReq(null)
     }
     // Empty deps: one socket for the session. Everything the handlers read
     // lives in refs, so this must never re-run and churn the connection.
-  }, [])
-
-  const applyPending = useCallback(() => {
-    setPending((p) => {
-      if (p) applyResultRef.current(p)
-      return null
-    })
   }, [])
 
   // Approve/cancel the agent's pending render; the backend is blocked until we reply.
@@ -289,7 +291,8 @@ export function AgentLiveSync({
     })
   }, [])
 
-  if (!pending && !renderReq) return null
+  const askAboutHeld = held && resultsActive
+  if (!askAboutHeld && !renderReq) return null
 
   return (
     <>
@@ -340,20 +343,21 @@ export function AgentLiveSync({
         </div>
       )}
 
-      {pending && (
+      {askAboutHeld && (
         <div
           className="app-no-drag fixed bottom-4 left-1/2 -translate-x-1/2 z-[var(--z-toast)] flex items-center gap-3 rounded-lg border px-4 py-2 shadow-lg"
           style={{ background: 'var(--color-surface-2)', borderColor: 'var(--color-border)' }}
           role="status"
         >
           <span className="text-xs" style={{ color: 'var(--color-text)' }}>
-            Agent updated the transcript.
+            The agent updated the transcript while you were editing. Applying replaces your latest
+            edits; Undo brings them back.
           </span>
           <button
             type="button"
             className="rounded px-2 py-1 text-xs font-medium"
             style={{ background: 'var(--color-accent)', color: '#fff' }}
-            onClick={applyPending}
+            onClick={() => resultSync.applyHeld()}
           >
             Apply
           </button>
@@ -361,9 +365,9 @@ export function AgentLiveSync({
             type="button"
             className="rounded px-2 py-1 text-xs"
             style={{ color: 'var(--color-text-3)' }}
-            onClick={() => setPending(null)}
+            onClick={() => resultSync.dismissHeld()}
           >
-            Dismiss
+            Keep mine
           </button>
         </div>
       )}

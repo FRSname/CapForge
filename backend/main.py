@@ -26,7 +26,7 @@ from fastapi import (
 )
 from fastapi.middleware.cors import CORSMiddleware
 
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, JSONResponse
 from pydantic import ValidationError
 
 from backend.agent_bridge import (
@@ -117,6 +117,9 @@ logger = logging.getLogger(__name__)
 
 app = FastAPI(title="CapForge", version="0.1.0")
 
+#: Carries the transcript's revision on every read of it (see ``result_rev``).
+RESULT_REV_HEADER = "X-CapForge-Result-Rev"
+
 # Allow Electron renderer to call us.
 #
 # allow_origins stays "*" deliberately: the two file-reading endpoints are gated
@@ -130,6 +133,8 @@ app.add_middleware(
     allow_origins=["*"],
     allow_methods=["*"],
     allow_headers=["*"],
+    # A cross-origin fetch() can read no custom response header unless it is named.
+    expose_headers=[RESULT_REV_HEADER],
 )
 
 # --- Shared state ---
@@ -148,6 +153,14 @@ app.add_middleware(
 
 transcriber = Transcriber()
 current_result: Optional[TranscriptionResult] = None
+
+# The revision of ``current_result``. The app pushes user edits and an agent
+# writes its own, each replacing the whole transcript, so a writer names the
+# revision it built on in ``If-Match`` and an older one is refused (409) instead
+# of erasing the other side's edit. Prefixed per launch, so a revision from
+# before a restart can never match one minted after it.
+_RESULT_REV_PREFIX = uuid.uuid4().hex[:8]
+_result_rev_count = 0
 current_status = ProgressUpdate(status=JobStatus.IDLE, progress=0, message="Ready")
 
 # Agent-authored caption component (HTML). Used when caption_style == "custom".
@@ -263,6 +276,38 @@ WHISPER_LANGUAGES = {
     "uk": "Ukrainian", "ur": "Urdu", "uz": "Uzbek", "vi": "Vietnamese",
     "yi": "Yiddish", "yo": "Yoruba", "zh": "Chinese",
 }
+
+
+# --- Transcript revision ---
+
+def result_rev() -> str:
+    """The revision of the transcript as it is stored now."""
+    return f"{_RESULT_REV_PREFIX}-{_result_rev_count}"
+
+
+def replace_result(result: Optional[TranscriptionResult]) -> None:
+    """The one way to replace ``current_result``: it moves the revision too."""
+    global current_result, _result_rev_count
+    current_result = result
+    _result_rev_count += 1
+
+
+def stale_result_response(if_match: Optional[str]) -> Optional[JSONResponse]:
+    """The 409 for a write built on an older transcript, or None to go ahead.
+
+    No ``If-Match`` means "replace whatever is there" (a project restore, or an
+    MCP server older than the revision). With nothing stored, as after a restart,
+    there is no edit to lose, so any revision is accepted.
+    """
+    if if_match is None or current_result is None or if_match == result_rev():
+        return None
+    return JSONResponse(
+        status_code=409,
+        content={
+            "detail": "The transcript changed since it was read. Read it again and redo the edit.",
+            "rev": result_rev(),
+        },
+    )
 
 
 # --- WebSocket broadcast ---
@@ -665,8 +710,6 @@ async def warm_model(request: WarmRequest):
 @app.post("/api/transcribe")
 async def start_transcription(request: TranscribeRequest):
     """Start a transcription job. Runs in a background thread."""
-    global current_result
-
     if current_status.status not in (JobStatus.IDLE, JobStatus.DONE, JobStatus.ERROR):
         raise HTTPException(status_code=409, detail="A transcription is already in progress")
 
@@ -674,7 +717,7 @@ async def start_transcription(request: TranscribeRequest):
         raise HTTPException(status_code=400, detail=f"Audio file not found: {request.audio_path}")
 
     # Reset
-    current_result = None
+    replace_result(None)
     await broadcast_progress(ProgressUpdate(status=JobStatus.LOADING_MODEL, progress=0, message="Starting…"))
 
     # Run transcription in thread pool (it's CPU/GPU-bound)
@@ -685,7 +728,7 @@ async def start_transcription(request: TranscribeRequest):
             None,
             lambda: transcriber.transcribe(request, on_progress=progress_cb),
         )
-        current_result = result
+        replace_result(result)
 
         # Auto-export if formats requested
         exported_files: list[str] = []
@@ -726,16 +769,23 @@ async def start_transcription(request: TranscribeRequest):
 
 
 @app.get("/api/result")
-async def get_result():
+async def get_result(response: Response):
     """Return the latest transcription result."""
     if current_result is None:
         raise HTTPException(status_code=404, detail="No transcription result available")
+    response.headers[RESULT_REV_HEADER] = result_rev()
     return current_result
 
 
 @app.put("/api/result", dependencies=[Depends(require_local_token)])
-async def update_result(updated: TranscriptionResult):
+async def update_result(
+    updated: TranscriptionResult, if_match: Optional[str] = Header(None)
+):
     """Save edited transcription result (subtitle corrections).
+
+    The renderer pushes every user edit here, which is how an agent reads the
+    transcript as the user sees it. Nothing is broadcast: the app is the source
+    of this write, and echoing it back would loop.
 
     Auth-gated identically to the media endpoints: ``current_result`` is the
     allowlist anchor for /api/serve-audio, so an unauthenticated PUT here would
@@ -743,9 +793,11 @@ async def update_result(updated: TranscriptionResult):
     user's transcription. The renderer sends the local token via the
     ``X-CapForge-Local-Token`` header; an authorised agent's token is also
     accepted (see require_local_token)."""
-    global current_result
-    current_result = updated
-    return {"status": "ok", "segments": len(updated.segments)}
+    stale = stale_result_response(if_match)
+    if stale is not None:
+        return stale
+    replace_result(updated)
+    return {"status": "ok", "segments": len(updated.segments), "rev": result_rev()}
 
 
 @app.post("/api/realign")
@@ -793,7 +845,9 @@ async def realign_segments(request: RealignRequest) -> RealignResponse:
 # response_model and re-coerces the segments-only dict back through
 # TranscriptionResult, re-adding the stripped `words`. We return the value verbatim.
 @app.get("/api/agent/result", response_model=None, dependencies=[Depends(require_agent_token)])
-async def agent_get_result(include_words: bool = True) -> TranscriptionResult | dict[str, Any]:
+async def agent_get_result(
+    response: Response, include_words: bool = True
+) -> TranscriptionResult | dict[str, Any]:
     """Agent read of the current transcript (same source as the UI).
 
     ``include_words=false`` returns a segments-only shape (each segment keeps
@@ -803,6 +857,7 @@ async def agent_get_result(include_words: bool = True) -> TranscriptionResult | 
     """
     if current_result is None:
         raise HTTPException(status_code=404, detail="No transcription result available")
+    response.headers[RESULT_REV_HEADER] = result_rev()
     if include_words:
         return current_result
     data = current_result.model_dump()
@@ -812,13 +867,18 @@ async def agent_get_result(include_words: bool = True) -> TranscriptionResult | 
 
 
 @app.put("/api/agent/result", dependencies=[Depends(require_agent_token)])
-async def agent_put_result(updated: TranscriptionResult):
+async def agent_put_result(
+    updated: TranscriptionResult, if_match: Optional[str] = Header(None)
+):
     """Agent write of the transcript. Broadcasts ``result_updated`` so the open
     renderer picks up the change live."""
-    global current_result
-    current_result = updated
+    stale = stale_result_response(if_match)
+    if stale is not None:
+        return stale
+    replace_result(updated)
+    rev = result_rev()
     await broadcast_event({"type": "result_updated", "source": "agent"})
-    return {"status": "ok", "segments": len(updated.segments)}
+    return {"status": "ok", "segments": len(updated.segments), "rev": rev}
 
 
 # --- UI-state mirror (renderer → backend cache → agent) ---

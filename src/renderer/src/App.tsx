@@ -43,6 +43,7 @@ import { useSourceTimingLink } from './hooks/useSourceTimingLink'
 import { usePublishWorkspace } from './hooks/usePublishWorkspace'
 import { useTourNavigator } from './hooks/useTourNavigator'
 import { useUiStateMirror } from './hooks/useUiStateMirror'
+import { useResultSync } from './hooks/useResultSync'
 import { useUserPresets } from './hooks/useUserPresets'
 import {
   emptySourceTrack,
@@ -174,6 +175,16 @@ export function App() {
     result?.audioPath,
     updateAllTracks
   )
+
+  // ── Transcript sync ─────────────────────────────────────────────
+  // Pushes the source transcript's edits to the backend, which is what an agent
+  // reads and exports, and takes in the agent's own (`lib/resultSync.ts`).
+  const resultSync = useResultSync({
+    sessionId: resultsSessionId,
+    result,
+    segments: sourceTrack.segments,
+    active: screen === 'results',
+  })
 
   // ── File handling ───────────────────────────────────────────────
   function handleFileSelected(path: string) {
@@ -313,7 +324,9 @@ export function App() {
         return false
       }
 
-      // Push transcription to backend so render/export work.
+      // Push transcription to backend so render/export work. The outgoing
+      // session stops syncing first, or its last edit could land on top.
+      resultSync.close()
       await api.updateResult(plan.backendResult).catch((err) => {
         // Never swallow this. Without the transcript the backend cannot
         // render or export, and every later failure looks unrelated.
@@ -334,7 +347,7 @@ export function App() {
       setScreen('results')
       return true
     },
-    [replaceTracks]
+    [replaceTracks, resultSync]
   )
 
   // ── Library session + UI-state mirror ───────────────────────────
@@ -368,7 +381,7 @@ export function App() {
     screen,
     workspace: publishWorkspace.workspace,
     activeChannelId: publishWorkspace.activeChannelId,
-    result,
+    pushResult: result ? resultSync.pushAgain : undefined,
     activeTrack,
     displayGroups,
     userPresetNames,
@@ -577,6 +590,7 @@ export function App() {
         {importChannels.sheet}
         <AgentLiveSync
           resultsActive={screen === 'results'}
+          resultSync={resultSync.sync}
           settingsForTrack={agent.settingsForTrack}
           userPresets={userPresets}
           applyResult={agent.applyResult}

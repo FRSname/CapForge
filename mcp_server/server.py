@@ -17,7 +17,7 @@ from pydantic import BaseModel, Field
 
 from . import channel_tools, collection_tools
 from . import library, publish, publish_guide, tracks
-from .cleanup import apply_word_edits, remove_fillers
+from .cleanup import remove_fillers
 from .client import CapForgeClient
 from .knowledge import HYPERFRAMES
 
@@ -28,9 +28,11 @@ from .knowledge import HYPERFRAMES
 # machinery, aliased here under the names this module has always used.
 from .tracks import CONFIRM_POLL as _CONFIRM_POLL
 from .tracks import CONFIRM_TIMEOUT as _CONFIRM_TIMEOUT
+from .transcript_edits import TranscriptEditor, edit_transcript
 
 mcp = FastMCP("capforge")
 _client = CapForgeClient()
+_transcript = TranscriptEditor()
 
 
 class WordEdit(BaseModel):
@@ -120,6 +122,7 @@ def get_transcript(segments_only: bool = False) -> dict:
             "segments": segments,
         }
     result = _client.get_result()
+    _transcript.remember(result)
     segments = []
     for si, seg in enumerate(result.get("segments", [])):
         segments.append({
@@ -152,10 +155,11 @@ def update_words(edits: list[WordEdit]) -> dict:
 
     Edits the *open* session. For a video you found in the library, call
     `open_video(video_id)` first — a stored record's transcript is read-only.
+
+    The user may be editing too. If a segment you target changed since your last
+    `get_transcript()`, nothing is applied and the error says to read it again.
     """
-    result = _client.get_result()
-    updated, count = apply_word_edits(result, [e.model_dump() for e in edits])
-    _client.put_result(updated)
+    count = _transcript.update_words(_client, [e.model_dump() for e in edits])
     return {"status": "ok", "words_changed": count}
 
 
@@ -169,13 +173,11 @@ def remove_filler_words(extra_fillers: Optional[list[str]] = None) -> dict:
     Edits the *open* session. For a video you found in the library, call
     `open_video(video_id)` first — a stored record's transcript is read-only.
     """
-    result = _client.get_result()
     fillers = None
     if extra_fillers:
         from .cleanup import DEFAULT_FILLERS
         fillers = list(DEFAULT_FILLERS) + list(extra_fillers)
-    updated, removed = remove_fillers(result, fillers)
-    _client.put_result(updated)
+    _, removed = edit_transcript(_client, lambda result: remove_fillers(result, fillers))
     return {"status": "ok", "words_removed": removed}
 
 
