@@ -74,6 +74,7 @@ def caption_cfg(config: VideoRenderConfig) -> dict:
         "lineHeight": config.line_height,
         "tracking": config.tracking or 0,
         "lines": config.lines,
+        "wordsPerGroup": config.words_per_group,  # row splitting only; groups arrive built
         "maxWidth": config.max_width,  # fraction 0-1
         "posX": config.position_x,     # fraction 0-1
         "posY": config.position_y,     # fraction 0-1
@@ -414,17 +415,20 @@ function __capBuild(tl, CFG, GROUPS){
     });
     mc.font = fontStr;
 
-    // Rows — greedy wrap for lines<=1, equal-slice for lines>1 (mirrors Canvas).
+    // Rows — greedy wrap for lines<=1, equal-slice for lines>1 (mirrors Canvas),
+    // except that a group no longer than one row of a full caption stays whole
+    // when it fits. Twin of video_render's wrap_rows.
     // RSVP is a LAYOUT mode: exactly ONE unwrapped row however wide, so `lines` is
     // ignored and the pivot places the text inside it (mirrors video_render's
     // `is_rsvp` branch: rows = [all_metrics]).
     var isRsvp = (CFG.readingMode || 'wrap') === 'rsvp';
     var rows = [];
     var numLines = CFG.lines || 1;
+    var totalW = wm.reduce(function(s,m,i){ return s + m.width + (i>0?spaceW:0); }, 0);
+    var fullCaptionRow = Math.ceil(CFG.wordsPerGroup / numLines);
     if(isRsvp){
       rows.push(wm);
     } else if(numLines <= 1){
-      var totalW = wm.reduce(function(s,m,i){ return s + m.width + (i>0?spaceW:0); }, 0);
       if(totalW > maxW && wm.length > 1){
         var row = [], rowW = 0;
         wm.forEach(function(m){
@@ -434,6 +438,8 @@ function __capBuild(tl, CFG, GROUPS){
         });
         if(row.length) rows.push(row);
       } else { rows.push(wm); }
+    } else if(wm.length > 0 && wm.length <= fullCaptionRow && totalW <= maxW){
+      rows.push(wm);
     } else {
       var perRow = Math.ceil(wm.length / numLines);
       for(var r=0;r<numLines;r++){ var slice = wm.slice(r*perRow,(r+1)*perRow); if(slice.length) rows.push(slice); }

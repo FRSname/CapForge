@@ -24,6 +24,15 @@ There are **two layout modes**, selected by `reading_mode`: the default `'wrap'`
 - **DOM span vertical placement**: the browser puts a span's baseline at half-leading + FONT ascent (`spanBaseline()` in the runtime), NOT at the ink ascent — using ink ascent renders text ~8px off for fonts whose ascent+descent ≠ 1em (CaviarDreams). Pillow anchors on the font ascender line, so `font_size_scale` override words additionally shift by the scaled-vs-base ascender→ink gap delta — Canvas and the HTML runtime both reproduce that (`gapBase`/`m.gap`).
 - Shared magic numbers live in `lib/renderConstants.ts` — the backend receives them via the render config (e.g. `crossfade_duration`), so they stay synced automatically.
 
+## Row splitting
+
+`lines <= 1` wraps greedily at `resolution_w × max_width`. `lines > 1` slices the group's own words evenly, `ceil(len(words) / lines)` per row, **except** that the group stays on one row when both hold (issue #71):
+
+1. `len(words) <= ceil(words_per_group / lines)`: it has no more words than one row of a full caption, and
+2. its words plus the spaces between them fit `resolution_w × max_width` (inclusive).
+
+So a full caption is always split, even when it would fit on one line. Three copies change together: `wrap_rows` (`video_render.py`, also called by `layout_scan.py`), `splitIntoRows` (`lib/overlayGeometry.ts`) and the "Rows" block of `hyperframes_caption_html.py`, which reads `CFG.wordsPerGroup`. All three are pinned by `backend/tests/fixtures/row_split_cases.json` (`test_row_split.py`, `overlayGeometry.test.ts`). RSVP is always one row.
+
 ## Gap closing (upstream of all three renderers, never inside one)
 
 A group's `end` is stretched to the next group's `start` when the gap is short (`gap <= threshold`, inclusive), and the final group is held past its last word, *before* any renderer sees the groups — `closeGroupGaps` (`lib/groups.ts`) on the frontend, its Python twin `_close_group_gaps` applied inside `_build_groups`.

@@ -1,0 +1,26 @@
+{
+  "_comment": "Row splitting (issue #71): rows = words per drawn row. Read by backend/tests/test_row_split.py (Pillow wrap_rows AND the emitted HTML runtime) and src/renderer/src/lib/overlayGeometry.test.ts (Canvas splitIntoRows). Widths are px and multiples of 10, because the HTML harness font advances 10 px per character at font size 20.",
+  "spaceWidth": 10,
+  "cases": [
+    {"name": "short caption that fits stays on one row", "widths": [100, 100], "wordsPerGroup": 7, "lines": 2, "maxWidth": 900, "rows": [2]},
+    {"name": "one word", "widths": [100], "wordsPerGroup": 7, "lines": 2, "maxWidth": 900, "rows": [1]},
+    {"name": "one word wider than the box stays one row", "widths": [1000], "wordsPerGroup": 7, "lines": 2, "maxWidth": 900, "rows": [1]},
+    {"name": "short but too wide keeps the equal split", "widths": [500, 500, 100], "wordsPerGroup": 7, "lines": 2, "maxWidth": 900, "rows": [2, 1]},
+    {"name": "width exactly at the box is a fit", "widths": [440, 450], "wordsPerGroup": 7, "lines": 2, "maxWidth": 900, "rows": [2]},
+    {"name": "one step past the box splits", "widths": [450, 450], "wordsPerGroup": 7, "lines": 2, "maxWidth": 900, "rows": [1, 1]},
+    {"name": "the spaces count towards the width", "widths": [300, 300, 300], "wordsPerGroup": 7, "lines": 2, "maxWidth": 910, "rows": [2, 1]},
+    {"name": "at the word threshold (ceil(7/2) = 4)", "widths": [50, 50, 50, 50], "wordsPerGroup": 7, "lines": 2, "maxWidth": 900, "rows": [4]},
+    {"name": "one word past the threshold splits although it fits", "widths": [50, 50, 50, 50, 50], "wordsPerGroup": 7, "lines": 2, "maxWidth": 900, "rows": [3, 2]},
+    {"name": "full caption that fits still splits (4 words, 2 lines)", "widths": [50, 50, 50, 50], "wordsPerGroup": 4, "lines": 2, "maxWidth": 900, "rows": [2, 2]},
+    {"name": "full caption that fits still splits (7 words, 2 lines)", "widths": [50, 50, 50, 50, 50, 50, 50], "wordsPerGroup": 7, "lines": 2, "maxWidth": 900, "rows": [4, 3]},
+    {"name": "default 3 words per group, 2 lines: two words fit", "widths": [50, 50], "wordsPerGroup": 3, "lines": 2, "maxWidth": 900, "rows": [2]},
+    {"name": "default 3 words per group, 2 lines: full caption splits", "widths": [50, 50, 50], "wordsPerGroup": 3, "lines": 2, "maxWidth": 900, "rows": [2, 1]},
+    {"name": "a hand-merged group larger than a caption splits", "widths": [50, 50, 50, 50, 50, 50, 50, 50], "wordsPerGroup": 3, "lines": 2, "maxWidth": 900, "rows": [4, 4]},
+    {"name": "three lines, at the threshold (ceil(7/3) = 3)", "widths": [50, 50, 50], "wordsPerGroup": 7, "lines": 3, "maxWidth": 900, "rows": [3]},
+    {"name": "three lines, one word past the threshold", "widths": [50, 50, 50, 50], "wordsPerGroup": 7, "lines": 3, "maxWidth": 900, "rows": [2, 2]},
+    {"name": "three lines, full caption", "widths": [50, 50, 50, 50, 50, 50, 50], "wordsPerGroup": 7, "lines": 3, "maxWidth": 900, "rows": [3, 3, 1]},
+    {"name": "three lines, short but too wide", "widths": [400, 400, 400], "wordsPerGroup": 7, "lines": 3, "maxWidth": 900, "rows": [1, 1, 1]},
+    {"name": "one line keeps a fitting caption whole past the threshold", "widths": [50, 50, 50, 50, 50, 50, 50], "wordsPerGroup": 3, "lines": 1, "maxWidth": 900, "rows": [7]},
+    {"name": "one line still wraps greedily", "widths": [400, 400, 400], "wordsPerGroup": 7, "lines": 1, "maxWidth": 900, "rows": [2, 1]}
+  ]
+}

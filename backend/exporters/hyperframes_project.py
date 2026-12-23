@@ -61,7 +61,10 @@ GSAP_CDN = "https://cdn.jsdelivr.net/npm/gsap@3.14.2/dist/gsap.min.js"
 # 12: the caption runtime gained the ``progressive`` word transition (a word
 # flips to the active colour at its start and keeps it). An old cached scaffold
 # has no branch for it and would draw it as ``instant``.
-SCAFFOLD_VERSION = 12
+# 13: with ``lines > 1`` the runtime keeps a short group that fits on one row
+# (issue #71), and CAP_CFG gained ``wordsPerGroup`` for it. An old cached scaffold
+# would still split a two-word caption over two rows.
+SCAFFOLD_VERSION = 13
 
 # Fingerprint sidecar written next to ``index.html`` after a successful scaffold.
 # ``ensure_hyperframes_project`` reads it to decide whether the existing scaffold
