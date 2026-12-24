@@ -2,7 +2,23 @@
 
 ▶ **[Watch the tutorial — how to use CapForge](https://www.youtube.com/watch?v=7xxLt5FEq1E)**
 
-**Latest release — v3.1.1:** Claude's `capforge` MCP server starts again on a fresh install. **If you set CapForge up recently and Claude cannot connect to it, update.** If you are on 2.6 or older, update for everything since.
+**Latest release — v3.1.2:** subtitle files carry your edits. **If you export SRT, VTT or ASS after correcting text or timing, update.** If you are on 2.6 or older, update for everything since.
+
+## CapForge v3.1.2
+
+Three fixes, two of them from your reports. Nothing to migrate; projects, presets and fonts carry over.
+
+### Fixes
+
+- **Subtitle files carry your edits** (#23). SRT, SRT (Word), VTT, ASS and HyperFrames transcript exports of the original language wrote the transcript as it was first made, so text you corrected and words you moved were missing from the file until the project was saved and reopened. They now write what is on screen, from the Export card and from the Publish footer. Rendered videos and translated tracks were not affected. Merging or splitting caption groups still does not change these files: they cut the transcript into readable subtitles by their own rules.
+- **Short captions stay on one line** (#71). With *Lines* at 2 or more, every caption was divided evenly, so two or three words took two lines even when they fit on one. A caption with no more words than one line of a full caption now stays on one line when it fits the maximum width. Full captions are divided as before. **In existing projects with more than one line, short captions can therefore look different.** The preview, the rendered video and HyperFrames follow the same rule.
+- **Claude works on the transcript you see** (#90). Claude read and exported the transcript without your edits, and a change it made could overwrite them. Your edits now reach it as you make them. If Claude changes the transcript while you are editing, CapForge asks: **Apply** takes Claude's version, and Undo brings yours back; **Keep mine** keeps yours. Restart Claude's `capforge` server after updating (`/mcp` in Claude Code, or restart Claude Desktop).
+
+### Internal
+
+- `POST /api/export` takes the live `segments`; an export reads the stored transcript but never replaces it.
+- The stored transcript has a revision (`X-CapForge-Result-Rev`), and a write that names an older one in `If-Match` gets a 409. `lib/resultSync.ts` pushes the user's edits and holds an agent edit that would overwrite them.
+- Row splitting is pinned across Pillow, Canvas and the HTML runtime by `backend/tests/fixtures/row_split_cases.json`. `SCAFFOLD_VERSION` 12 → 13, so cached HyperFrames scaffolds rebuild.
 
 ## CapForge v3.1.1
 

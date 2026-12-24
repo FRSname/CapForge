@@ -27,6 +27,25 @@ export const RELEASES_URL = 'https://github.com/FRSname/CapForge/releases'
 /** Newest first. One entry per shipped version, six highlights at most. */
 export const RELEASE_NOTES: readonly ReleaseNotes[] = [
   {
+    version: '3.1.2',
+    headline:
+      'Three fixes: subtitle files carry your edits, short captions stay on one line, and Claude works on the transcript you see.',
+    highlights: [
+      {
+        title: 'Subtitle files carry your edits',
+        body: 'SRT, VTT and ASS exports left out text you had corrected and words you had moved. They now write what is on screen.',
+      },
+      {
+        title: 'Short captions stay on one line',
+        body: 'With two or more lines, a caption of two or three words was split even when it fit on one. It now stays whole, so short captions in existing projects can look different.',
+      },
+      {
+        title: 'Claude sees your edits',
+        body: 'Claude now reads the transcript as you edited it. If it changes something while you are editing, you choose: Apply or Keep mine. Restart the capforge server in Claude after updating.',
+      },
+    ],
+  },
+  {
     version: '3.1.1',
     headline:
       "One fix on top of 3.1: Claude's capforge MCP server starts again on installs set up recently.",
